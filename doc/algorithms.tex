@@ -892,7 +892,7 @@ happen in the common case when input and output have the same precision.
 The inverse square root (function \texttt{mpfr\_rec\_sqrt}) is based on
 Ziv's strategy and the \texttt{mpfr\_mpn\_rec\_sqrt} function, which given
 a precision $p$, and an input $1 \leq a < 4$,
-returns an approximation $x$ satisfying 
+returns an approximation $x$ satisfying
 \[ x - \frac{1}{2} \cdot 2^{-p} \leq a^{-1/2} \leq x + 2^{-p}. \]
 
 The \texttt{mpfr\_mpn\_rec\_sqrt} function is based on Newton's iteration
@@ -4608,6 +4608,30 @@ independently by Mark Dickinson:
 \end{tabular}
 \end{center}
 The smallest bound is $e=186564318007$ for $b=7$ and $b=49$.
+
+\subsection{Hash}
+MPFR provides a set of APIs to compute a 32-bit hash value of an MPFR number.
+Those functions implement a \textit{non-cryptographic} hash function, based on the
+Fowler-Noll-Vo function (from now on FNV), as you can see in Algorithm \ref{algo:fnv32}.
+For further information and theoretical details, refer to \cite{fnv-17}.
+
+\begin{algorithm}[H]
+  \caption{\texttt{fnv32}}
+  \label{algo:fnv32}
+  \KwData{unsigned char *buffer, size\_t buffer\_size}
+  \KwResult{unsigned 32-bit integer}
+  \BlankLine
+  fnv32\_prime $\gets$ 0x01000193\;
+  fnv32\_basis $\gets$ 0x811C9DC5\;
+  hash $\gets$ fvn32\_basis\;
+  \For{$\ivar\gets 0$ \KwTo buffer\_size}{
+    byte $\gets$ buffer[i]\;
+    hash $\gets$ hash XOR byte\;
+    hash $\gets$ hash * fvn32\_prime\;
+  }
+  \Return hash\;
+  \BlankLine
+\end{algorithm}
 
 \subsection{Summary}
 

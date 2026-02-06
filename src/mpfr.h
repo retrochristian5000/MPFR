@@ -391,6 +391,29 @@ typedef enum {
 # define MPFR_RETURNS_NONNULL
 #endif
 
+#define MPFR_FNV_HASH32_BYTES 4
+typedef unsigned long mpfr_digest_t;
+
+typedef struct {
+  unsigned char *content;
+  size_t len;
+} mpfr_bytes_t;
+
+struct mpfr_digest_ctx_t;
+
+typedef int (*hash_update_fn_t) (struct mpfr_digest_ctx_t *,
+                                 const unsigned char *,
+                                 size_t);
+typedef int (*hash_final_fn_t) (const struct mpfr_digest_ctx_t *,
+                                mpfr_digest_t *);
+
+typedef struct mpfr_digest_ctx_t {
+  mpfr_digest_t hash;
+  size_t digest_size;
+  hash_update_fn_t update_fn;
+  hash_final_fn_t final_fn;
+} mpfr_digest_ctx_t;
+
 /* Note: In order to be declared, some functions need a specific
    system header to be included *before* "mpfr.h". If the user
    forgets to include the header, the MPFR function prototype in
@@ -879,6 +902,23 @@ __MPFR_DECLSPEC int mpfr_custom_get_kind (mpfr_srcptr);
 
 __MPFR_DECLSPEC int mpfr_total_order_p (mpfr_srcptr, mpfr_srcptr);
 
+__MPFR_DECLSPEC int mpfr_unique_bytes (mpfr_srcptr, mpfr_bytes_t *);
+
+__MPFR_DECLSPEC void mpfr_bytes_free (mpfr_bytes_t *);
+
+/* Hash functions */
+__MPFR_DECLSPEC mpfr_digest_t mpfr_hash32 (mpfr_srcptr);
+__MPFR_DECLSPEC int mpfr_hash32_update (mpfr_digest_ctx_t *,
+                                        const unsigned char *, size_t);
+__MPFR_DECLSPEC int mpfr_hash32_final (const mpfr_digest_ctx_t *,
+                                       mpfr_digest_t *);
+__MPFR_DECLSPEC void mpfr_digest_init (mpfr_digest_ctx_t *, size_t,
+                                       hash_update_fn_t, hash_final_fn_t);
+__MPFR_DECLSPEC int mpfr_digest_update (mpfr_digest_ctx_t *,
+                                        const unsigned char *, size_t);
+__MPFR_DECLSPEC int mpfr_digest_update_m (mpfr_digest_ctx_t *, mpfr_srcptr);
+__MPFR_DECLSPEC int mpfr_digest_final (const mpfr_digest_ctx_t *,
+                                       mpfr_digest_t *);
 __MPFR_DECLSPEC int mpfr_fpif_export_mem (unsigned char *, size_t, mpfr_srcptr);
 __MPFR_DECLSPEC int mpfr_fpif_import_mem (mpfr_ptr, unsigned char *, size_t);
 
@@ -1230,7 +1270,6 @@ __MPFR_DECLSPEC int mpfr_pow_sj (mpfr_ptr, mpfr_srcptr, intmax_t, mpfr_rnd_t);
 
 # endif /* _MPFR_H_HAVE_INTMAX_T */
 #endif
-
 
 /* Check if <stdio.h> has been included or if the user wants FILE */
 #if defined (_GMP_H_HAVE_FILE) || defined (MPFR_USE_FILE)
