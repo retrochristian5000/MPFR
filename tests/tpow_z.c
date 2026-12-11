@@ -358,6 +358,121 @@ bug20080904 (void)
   mpfr_clear (answer);
 }
 
+/* Round an exact, small rational before shifting its exponent. This
+   gives an independent unbounded-range rounding and range-check oracle. */
+static void
+check_underflow_rounding (void)
+{
+  mpfr_t x, y, ref, alias, a;
+  mpz_t z;
+  mpfr_exp_t old_emin = mpfr_get_emin (), old_emax = mpfr_get_emax ();
+  mpfr_exp_t emin, b, shift;
+  mpfr_prec_t p;
+  unsigned long m, n, power, r;
+  long k;
+  int neg, delta, i, j, inex, expected, got;
+  mpfr_flags_t flags;
+  const mpfr_rnd_t modes[] = {
+    MPFR_RNDN, MPFR_RNDZ, MPFR_RNDU, MPFR_RNDD, MPFR_RNDA
+  };
+
+  mpfr_inits2 (8, x, y, ref, alias, (mpfr_ptr) 0);
+  mpz_init (z);
+  mpfr_init2 (a, 32);
+  set_emax (MPFR_EMAX_MAX);
+  for (delta = 0; delta <= 2; delta++)
+    {
+      emin = MPFR_EMIN_MIN + delta;
+      set_emin (emin);
+      for (m = 3; m <= 15; m += 2)
+        for (n = 2; n <= 5; n++)
+          for (neg = 0; neg <= 1; neg++)
+            for (i = -1; i <= 1; i += 2)
+              for (j = -5; j <= 5; j++)
+                {
+                  k = i * (long) n;
+                  b = (emin - 1) / k + j;
+                  shift = b * k;
+                  mpfr_set_si_2exp (x, neg ? -(long) m : (long) m,
+                                    b, MPFR_RNDN);
+                  mpz_set_si (z, k);
+                  /* m^n <= 15^5 fits in 20 bits. Keep the exact
+                     integer denominator for the reciprocal oracle. */
+                  for (power = 1, r = 0; r < n; r++)
+                    power *= m;
+                  mpfr_set_si (a, neg && (n & 1) ? -(long) power :
+                               (long) power, MPFR_RNDN);
+
+                  for (p = 1; p <= 8; p++)
+                    {
+                      mpfr_set_prec (y, p);
+                      mpfr_set_prec (ref, p);
+                      for (inex = 0; inex < 5; inex++)
+                        {
+                          mpfr_rnd_t rnd = modes[inex];
+
+                          mpfr_clear_flags ();
+                          expected = k < 0 ?
+                            mpfr_ui_div (ref, 1, a, rnd) :
+                            mpfr_set (ref, a, rnd);
+                          /* mpfr_check_range permits raw exponents
+                             slightly below MPFR_EMIN_MIN. */
+                          MPFR_EXP (ref) += shift;
+                          expected = mpfr_check_range (ref, expected, rnd);
+                          flags = __gmpfr_flags | MPFR_FLAGS_DIVBY0;
+
+                          __gmpfr_flags = MPFR_FLAGS_DIVBY0;
+                          got = mpfr_pow_z (y, x, z, rnd);
+                          if (!mpfr_equal_p (y, ref) ||
+                              MPFR_SIGN (y) != MPFR_SIGN (ref) ||
+                              !SAME_SIGN (got, expected) ||
+                              __gmpfr_flags != flags)
+                            {
+                              printf ("pow_z underflow: p=%lu m=%lu k=%ld "
+                                      "neg=%d offset=%d mode=%s flags=%u/%u\n",
+                                      (unsigned long) p, m, k, neg, j,
+                                      mpfr_print_rnd_mode (rnd),
+                                      (unsigned int) __gmpfr_flags,
+                                      (unsigned int) flags);
+                              mpfr_dump (x);
+                              mpfr_dump (y);
+                              mpfr_dump (ref);
+                              exit (1);
+                            }
+
+                          if (k < 0)
+                            {
+                              __gmpfr_flags = MPFR_FLAGS_DIVBY0;
+                              got = mpfr_pow_si (y, x, k, rnd);
+                              MPFR_ASSERTN (mpfr_equal_p (y, ref) &&
+                                            MPFR_SIGN (y) == MPFR_SIGN (ref) &&
+                                            SAME_SIGN (got, expected) &&
+                                            __gmpfr_flags == flags);
+                            }
+
+                          if (p >= mpfr_min_prec (x))
+                            {
+                              mpfr_set_prec (alias, p);
+                              mpfr_set (alias, x, MPFR_RNDN);
+                              __gmpfr_flags = MPFR_FLAGS_DIVBY0;
+                              got = mpfr_pow_z (alias, alias, z, rnd);
+                              MPFR_ASSERTN (mpfr_equal_p (alias, ref) &&
+                                            MPFR_SIGN (alias) ==
+                                            MPFR_SIGN (ref) &&
+                                            SAME_SIGN (got, expected) &&
+                                            __gmpfr_flags == flags);
+                            }
+                        }
+                    }
+                }
+    }
+  set_emin (old_emin);
+  set_emax (old_emax);
+  mpfr_clear_flags ();
+  mpz_clear (z);
+  mpfr_clears (x, y, ref, alias, a, (mpfr_ptr) 0);
+}
+
 int
 main (void)
 {
@@ -371,6 +486,7 @@ main (void)
   bug20080223 ();
   bug20080904 ();
   check_overflow ();
+  check_underflow_rounding ();
 
   tests_end_mpfr ();
   return 0;

@@ -225,37 +225,26 @@ POW_S (mpfr_ptr y, mpfr_srcptr x, TYPE n, mpfr_rnd_t rnd)
               }
             if (MPFR_UNLIKELY (MPFR_UNDERFLOW (flags)))
               {
+                mpfr_t nn;
+                mpz_t zn;
+
                 MPFR_ZIV_FREE (loop);
                 mpfr_clear (t);
                 MPFR_LOG_MSG (("underflow\n", 0));
-                if (rnd == MPFR_RNDN)
-                  {
-                    mpfr_t y2, nn;
 
-                    /* We cannot decide now whether the result should be
-                       rounded toward zero or away from zero. So, like
-                       in mpfr_pow_pos_z, let's use the general case of
-                       mpfr_pow in precision 2. */
-                    MPFR_ASSERTD (mpfr_cmp_si_2exp (x, MPFR_SIGN (x),
-                                                    MPFR_EXP (x) - 1) != 0);
-                    mpfr_init2 (y2, 2);
-                    mpfr_init2 (nn, sizeof (TYPE) * CHAR_BIT);
-                    inexact = SET_S (nn, n, MPFR_RNDN);
-                    MPFR_ASSERTN (inexact == 0);
-                    inexact = mpfr_pow_general (y2, x, nn, rnd, 1,
-                                                (mpfr_save_expo_t *) NULL);
-                    mpfr_clear (nn);
-                    mpfr_set (y, y2, MPFR_RNDN);
-                    mpfr_clear (y2);
-                    MPFR_SAVE_EXPO_UPDATE_FLAGS (expo, MPFR_FLAGS_UNDERFLOW);
-                    goto end;
-                  }
-                else
-                  {
-                    MPFR_SAVE_EXPO_FREE (expo);
-                    return mpfr_underflow (y, rnd, abs_n & 1 ?
-                                           MPFR_SIGN (x) : MPFR_SIGN_POS);
-                  }
+                /* Retry using the original base and exact signed exponent.
+                   This also covers intmax_t in the pow_sj instantiation. */
+                mpfr_init2 (nn, sizeof (TYPE) * CHAR_BIT);
+                inexact = SET_S (nn, n, MPFR_RNDN);
+                MPFR_ASSERTN (inexact == 0);
+                mpz_init (zn);
+                inexact = mpfr_get_z (zn, nn, MPFR_RNDN);
+                MPFR_ASSERTN (inexact == 0);
+                mpfr_clear (nn);
+                MPFR_SAVE_EXPO_FREE (expo);
+                inexact = mpfr_pow_z (y, x, zn, rnd);
+                mpz_clear (zn);
+                return inexact;
               }
             /* error estimate -- see pow function in algorithms.ps */
             if (MPFR_LIKELY (MPFR_CAN_ROUND (t, Nt - size_n - 2, Ny, rnd)))
@@ -270,7 +259,6 @@ POW_S (mpfr_ptr y, mpfr_srcptr x, TYPE n, mpfr_rnd_t rnd)
         inexact = mpfr_set (y, t, rnd);
         mpfr_clear (t);
 
-      end:
         MPFR_SAVE_EXPO_FREE (expo);
         return mpfr_check_range (y, inexact, rnd);
       }

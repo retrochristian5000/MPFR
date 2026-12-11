@@ -22,6 +22,91 @@ If not, see <https://www.gnu.org/licenses/>. */
 #define MPFR_NEED_LONGLONG_H
 #include "mpfr-impl.h"
 
+/* The power is below the minimum positive value in the extended range.
+   Determine its rounding and flags at the destination precision. */
+static int
+pow_z_underflow (mpfr_ptr y, mpfr_srcptr x, mpz_srcptr z, mpfr_rnd_t rnd)
+{
+  mpfr_prec_t p = MPFR_PREC (y), q;
+  int sign = mpz_odd_p (z) ? MPFR_SIGN (x) : MPFR_SIGN_POS;
+  int inexact;
+  mpfr_t yy, zz;
+  MPFR_SAVE_EXPO_DECL (expo);
+
+  MPFR_CLEAR_FLAGS ();
+  if (rnd == MPFR_RNDF)
+    rnd = MPFR_RNDZ;
+  if (MPFR_IS_LIKE_RNDZ (rnd, sign < 0))
+    return mpfr_underflow (y, rnd, sign);
+
+  /* The general logarithmic algorithm requires a non-exact result.
+     For positive z, x = a * 2^b with odd |a| >= 3. The bit size of
+     |a|^z is at least (q-1)*z+1. Handle possible exact values and
+     rounding midpoints separately, with a bounded integer power. */
+  q = mpfr_min_prec (x);
+  MPFR_ASSERTD (q >= 2);
+  if (mpz_sgn (z) > 0 && mpz_cmp_ui (z, p / (q - 1)) <= 0)
+    {
+      mpz_t a, e;
+      mpfr_t ax;
+      mp_bitcnt_t bits;
+
+      mpz_init (a);
+      mpz_init (e);
+      MPFR_TMP_INIT_ABS (ax, x);
+      MPFR_SET_EXP (ax, 0);
+      mpfr_get_z_2exp (a, ax);
+      mpz_tdiv_q_2exp (a, a, MPFR_PREC (x) - q);
+      mpz_pow_ui (a, a, mpz_get_ui (z));
+      bits = mpz_sizeinbase (a, 2);
+
+      if (bits <= (mp_bitcnt_t) p + 1)
+        {
+          int near, carry;
+
+          /* The exact normalized exponent is z*(EXP(x)-q)+bits.
+             Use MPZ arithmetic even when the scale is out of range. */
+          mpz_set_si (e, MPFR_EXP (x));
+          mpz_sub_ui (e, e, q);
+          mpz_mul (e, e, z);
+          mpz_add_ui (e, e, bits);
+          MPFR_ASSERTD (mpz_cmp_si (e, __gmpfr_emin) < 0);
+          near = mpz_cmp_si (e, __gmpfr_emin - 1) == 0;
+          /* At this bit size, only an all-ones significand of p+1
+             bits rounds across the binade boundary (nearest or away). */
+          carry = near && bits == (mp_bitcnt_t) p + 1
+            && mpz_popcount (a) == bits;
+          mpz_clear (a);
+          mpz_clear (e);
+          if (carry)
+            {
+              mpfr_setmin (y, __gmpfr_emin);
+              MPFR_SET_SIGN (y, sign);
+              MPFR_RET (sign);
+            }
+          if (rnd == MPFR_RNDN && !near)
+            rnd = MPFR_RNDZ;
+          return mpfr_underflow (y, rnd, sign);
+        }
+      mpz_clear (a);
+      mpz_clear (e);
+    }
+
+  /* Negative powers of a non-power of two are never exact. For the
+     remaining positive powers neither exactness nor a midpoint is
+     possible at precision p. Preserve only final exception flags. */
+  mpfr_init2 (yy, p);
+  mpfr_init2 (zz, ABSIZ (z) * GMP_NUMB_BITS);
+  inexact = mpfr_set_z (zz, z, MPFR_RNDN);
+  MPFR_ASSERTN (inexact == 0);
+  MPFR_SAVE_EXPO_MARK (expo);
+  inexact = mpfr_pow_general (yy, x, zz, rnd, 1, &expo);
+  MPFR_SAVE_EXPO_FREE (expo);
+  mpfr_set (y, yy, MPFR_RNDN);
+  mpfr_clears (yy, zz, (mpfr_ptr) 0);
+  MPFR_RET (inexact);
+}
+
 /* y <- x^|z| with z != 0
    if cr=1: ensures correct rounding of y
    if cr=0: does not ensure correct rounding, but avoid spurious overflows and
@@ -110,37 +195,13 @@ mpfr_pow_pos_z (mpfr_ptr y, mpfr_srcptr x, mpz_srcptr z, mpfr_rnd_t rnd, int cr)
   else if (MPFR_UNDERFLOW (flags))
     {
       MPFR_LOG_MSG (("underflow\n", 0));
-      /* Warning: when rounding to nearest or away from zero, we can have
-         underflow with the working precision prec which is larger than the
-         target precision, but no underflow with the target precision. */
-      if (rnd == MPFR_RNDN)
-        {
-          mpfr_t y2, zz;
-
-          /* We cannot decide now whether the result should be rounded
-             toward zero or +Inf. So, let's use the general case of
-             mpfr_pow, which can do that. But the problem is that the
-             result can be exact! However, it is sufficient to try to
-             round on 2 bits (the precision does not matter in case of
-             underflow, since MPFR does not have subnormals), in which
-             case, the result cannot be exact due to previous filtering
-             of trivial cases. */
-          MPFR_ASSERTD (mpfr_cmp_si_2exp (x, MPFR_SIGN (x),
-                                          MPFR_EXP (x) - 1) != 0);
-          mpfr_init2 (y2, 2);
-          mpfr_init2 (zz, ABSIZ (z) * GMP_NUMB_BITS);
-          inexact = mpfr_set_z (zz, z, MPFR_RNDN);
-          MPFR_ASSERTN (inexact == 0);
-          inexact = mpfr_pow_general (y2, x, zz, rnd, 1,
-                                      (mpfr_save_expo_t *) NULL);
-          mpfr_clear (zz);
-          mpfr_set (y, y2, MPFR_RNDN);
-          mpfr_clear (y2);
-          __gmpfr_flags = MPFR_FLAGS_INEXACT | MPFR_FLAGS_UNDERFLOW;
-        }
-      else
-        inexact = mpfr_underflow (y, rnd, mpz_odd_p (absz) ?
+      /* In the reciprocal path, the caller must retry from the original
+         base and signed exponent; x here is already rounded. */
+      if (cr == 0)
+        inexact = mpfr_underflow (y, MPFR_RNDZ, mpz_odd_p (absz) ?
                                   MPFR_SIGN (x) : MPFR_SIGN_POS);
+      else
+        inexact = pow_z_underflow (y, x, z, rnd);
     }
   else
     inexact = mpfr_set (y, res, rnd);
@@ -322,34 +383,9 @@ mpfr_pow_z (mpfr_ptr y, mpfr_srcptr x, mpz_srcptr z, mpfr_rnd_t rnd)
               MPFR_ZIV_FREE (loop);
               mpfr_clear (t);
               MPFR_LOG_MSG (("underflow\n", 0));
-              if (rnd == MPFR_RNDN)
-                {
-                  mpfr_t y2, zz;
-
-                  /* We cannot decide now whether the result should be
-                     rounded toward zero or away from zero. So, like
-                     in mpfr_pow_pos_z, let's use the general case of
-                     mpfr_pow in precision 2. */
-                  MPFR_ASSERTD (mpfr_cmp_si_2exp (x, MPFR_SIGN (x),
-                                                  MPFR_EXP (x) - 1) != 0);
-                  mpfr_init2 (y2, 2);
-                  mpfr_init2 (zz, ABSIZ (z) * GMP_NUMB_BITS);
-                  inexact = mpfr_set_z (zz, z, MPFR_RNDN);
-                  MPFR_ASSERTN (inexact == 0);
-                  inexact = mpfr_pow_general (y2, x, zz, rnd, 1,
-                                              (mpfr_save_expo_t *) NULL);
-                  mpfr_clear (zz);
-                  mpfr_set (y, y2, MPFR_RNDN);
-                  mpfr_clear (y2);
-                  MPFR_SAVE_EXPO_UPDATE_FLAGS (expo, MPFR_FLAGS_UNDERFLOW);
-                  goto end;
-                }
-              else
-                {
-                  MPFR_SAVE_EXPO_FREE (expo);
-                  return mpfr_underflow (y, rnd, mpz_odd_p (z) ?
-                                         MPFR_SIGN (x) : MPFR_SIGN_POS);
-                }
+              inexact = pow_z_underflow (y, x, z, rnd);
+              MPFR_SAVE_EXPO_UPDATE_FLAGS (expo, __gmpfr_flags);
+              goto end;
             }
           if (MPFR_LIKELY (MPFR_CAN_ROUND (t, Nt - size_z - 2, MPFR_PREC (y),
                                            rnd)))

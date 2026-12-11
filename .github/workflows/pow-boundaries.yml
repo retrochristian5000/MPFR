@@ -1,0 +1,51 @@
+name: Integer power boundary tests
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'configure.ac'
+      - 'Makefile.am'
+      - '.github/workflows/pow-boundaries.yml'
+  workflow_dispatch:
+
+jobs:
+  pow:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool libgmp-dev texinfo
+      - name: Install native prerequisites (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install autoconf automake libtool gmp texinfo
+          echo "LIBTOOLIZE=$(command -v glibtoolize)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix texinfo)/bin" >> "$GITHUB_PATH"
+      - name: Prepare and configure
+        shell: bash
+        run: |
+          autoreconf -i
+          mkdir build-pow
+          cd build-pow
+          args=(--disable-shared --enable-assert)
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            args+=(--with-gmp="$(brew --prefix gmp)")
+          fi
+          ../configure "${args[@]}"
+      - name: Build and run integer power tests
+        run: |
+          make -C build-pow/src -j2
+          make -C build-pow/tests -j2 tpow_z tpow
+          cd build-pow/tests
+          ./tpow_z
+          ./tpow
