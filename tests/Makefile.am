@@ -20,7 +20,8 @@
 # other "make" implementations.
 .POSIX:
 
-AUTOMAKE_OPTIONS = 1.6 gnu
+# Inherit the Automake 1.13 minimum from AM_INIT_AUTOMAKE.
+AUTOMAKE_OPTIONS = gnu
 
 # For Git:
 #   * To avoid escaping the MPFR source tree, we check whether

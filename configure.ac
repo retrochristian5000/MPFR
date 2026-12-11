@@ -53,7 +53,7 @@ dnl mini-gmp, which has sources in an external directory.
 AM_INIT_AUTOMAKE([1.13 no-define dist-bzip2 dist-xz dist-zip subdir-objects])
 AM_MAINTAINER_MODE(enable)
 
-AC_CONFIG_MACRO_DIR([m4])
+AC_CONFIG_MACRO_DIRS([m4])
 
 dnl Some AC_RUN_IFELSE programs need to be able to return several values
 dnl (e.g., in a format detection, one for each possible format). But the
@@ -449,7 +449,7 @@ dnl as said in the INSTALL file ("Notes on AIX/PowerPC").
 AM_PROG_AR
 
 dnl This must done before MPFR_CONFIGS.
-LT_INIT(win32-dll)
+LT_INIT([win32-dll])
 
 dnl Warning: This test is *only* for CFLAGS settings.
 dnl If the compiler is ICC, add some specific flags, except on MS-Windows.
