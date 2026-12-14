@@ -1162,11 +1162,19 @@ AC_DEFUN([MPFR_PARSE_DIRECTORY], [
  dnl Compiler flag lists cannot represent whitespace in a directory here.
  AS_CASE([$mpfr_directory], [*@<:@@<:@:space:@:>@@:>@*],
    [AC_MSG_ERROR([directory $mpfr_directory shall not contain whitespace])])
+ dnl Do not require GNU realpath on older Darwin or other POSIX hosts.
  local_tmp=$(realpath "$mpfr_directory" 2>/dev/null) || local_tmp=
+ AS_IF([test -z "$local_tmp" || test ! -d "$local_tmp"], [
+   case "$mpfr_directory" in
+     @<:@\\/@:>@* | ?:@<:@\\/@:>@* @:}@ mpfr_cd_path=$mpfr_directory ;;
+     *@:}@ mpfr_cd_path=./$mpfr_directory ;;
+   esac
+   local_tmp=$(CDPATH= cd -P -- "$mpfr_cd_path" && pwd -P) 2>/dev/null || local_tmp=
+ ])
  AS_IF([test -n "$local_tmp" && test -d "$local_tmp"],
    [$2=$local_tmp],
    [case "$mpfr_directory" in
-      @<:@\/@:>@* | ?:@<:@\/@:>@* @:}@ $2=$mpfr_directory ;;
+      @<:@\\/@:>@* | ?:@<:@\\/@:>@* @:}@ $2=$mpfr_directory ;;
       *@:}@ $2="$PWD/$mpfr_directory" ;;
     esac])
  AS_CASE([$$2], [*@<:@@<:@:space:@:>@@:>@*],
