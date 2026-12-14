@@ -1154,40 +1154,23 @@ fi
 dnl MPFR_PARSE_DIRECTORY
 dnl Input:  $1 = a string to a relative or absolute directory
 dnl Output: $2 = the variable to set with the absolute directory
-AC_DEFUN([MPFR_PARSE_DIRECTORY],
-[
- dnl Check if argument is a directory
- if test -d $1 ; then
-    dnl Get the absolute path of the directory in case of relative directory
-    dnl with the realpath command. If the output is empty, the cause may be
-    dnl that this command has not been found, and we do an alternate test,
-    dnl the same as what autoconf does for the generated configure script to
-    dnl determine whether a pathname is absolute or relative.
-    local_tmp=`realpath $1 2>/dev/null`
-    if test "$local_tmp" != "" ; then
-       if test -d "$local_tmp" ; then
-           $2="$local_tmp"
-       else
-           $2=$1
-       fi
-    else
-       dnl The quadrigraphs @<:@, @:>@ and @:}@ produce [, ] and )
-       dnl respectively (see Autoconf manual). We cannot use quoting here
-       dnl as the result depends on the context in which this macro is
-       dnl invoked! To detect that, one needs to look at every instance
-       dnl of the macro expansion in the generated configure script.
-       case $1 in
-         @<:@\\/@:>@* | ?:@<:@\\/@:>@* @:}@ $2=$1 ;;
-         *@:}@ $2="$PWD"/$1 ;;
-       esac
-    fi
-    dnl Check for space in the directory
-    if test `echo $1|cut -d' ' -f1` != $1 ; then
-        AC_MSG_ERROR($1 directory shall not contain any space.)
-    fi
- else
-    AC_MSG_ERROR($1 shall be a valid directory)
- fi
+AC_DEFUN([MPFR_PARSE_DIRECTORY], [
+ dnl The caller supplies a quoted shell expression and an output variable.
+ mpfr_directory=$1
+ AS_IF([test ! -d "$mpfr_directory"],
+   [AC_MSG_ERROR([directory $mpfr_directory shall be a valid directory])])
+ dnl Compiler flag lists cannot represent whitespace in a directory here.
+ AS_CASE([$mpfr_directory], [*@<:@@<:@:space:@:>@@:>@*],
+   [AC_MSG_ERROR([directory $mpfr_directory shall not contain whitespace])])
+ local_tmp=$(realpath "$mpfr_directory" 2>/dev/null) || local_tmp=
+ AS_IF([test -n "$local_tmp" && test -d "$local_tmp"],
+   [$2=$local_tmp],
+   [case "$mpfr_directory" in
+      @<:@\/@:>@* | ?:@<:@\/@:>@* @:}@ $2=$mpfr_directory ;;
+      *@:}@ $2="$PWD/$mpfr_directory" ;;
+    esac])
+ AS_CASE([$$2], [*@<:@@<:@:space:@:>@@:>@*],
+   [AC_MSG_ERROR([resolved directory $$2 shall not contain whitespace])])
 ])
 
 
