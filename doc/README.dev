@@ -35,6 +35,10 @@ usual way (see the INSTALL file, but note that there are no patches to
 apply, and the URLs are not valid since the corresponding version has
 not been released yet).
 
+For a Git export, ./autogen.sh --initial uses autoreconf -i, honors the
+AUTORECONF executable selected by the caller, and verifies the generated
+configuration inputs before returning success.
+
 To generate mpfr.info, you need GNU Texinfo version 4.2 (or higher).
 Note that old Texinfo versions are no longer tested (this is useless
 for releases, as the mpfr.info file is provided by the tarball). So

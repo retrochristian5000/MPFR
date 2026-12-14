@@ -1,5 +1,23 @@
 #!/bin/sh
 
+# Bootstrap a Git export without replacing tracked documentation.
+if [ "${1-}" = --initial ]; then
+  "${AUTORECONF:-autoreconf}" -i || exit $?
+  for i in configure aclocal.m4 config.guess config.sub ltmain.sh \
+      Makefile.in doc/Makefile.in src/Makefile.in tests/Makefile.in \
+      tune/Makefile.in tools/bench/Makefile.in; do
+    if [ ! -s "$i" ]; then
+      echo "$0: missing generated file: $i" >&2
+      exit 1
+    fi
+  done
+  if [ ! -x configure ]; then
+    echo "$0: generated configure is not executable" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 # "autoreconf -f" will clobber some of our files with generic ones if we
 # don't move them out of the way (see $files below).
 
